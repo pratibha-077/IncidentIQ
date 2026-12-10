@@ -91,7 +91,7 @@ setLatestTeamUpdate(latestUpdate)
       setTotalPages(data.totalPages ?? 1)
       setTotalElements(data.totalElements ?? data.length ?? 0)
     } catch {
-      setError('Backend se connect nahi ho pa raha. Check karo ki Spring Boot chal raha hai.')
+      setError('Could not connect to the backend. Please check that the server is running.')
       setIncidents([])
     } finally {
       setLoading(false)
