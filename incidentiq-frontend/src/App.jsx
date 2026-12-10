@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import './App.css'
 
-const API = 'http://localhost:8080/api/incidents'
+const API = 'https://incidentiq-ai-backend-pratibha.onrender.com/api/incidents'
 
 const emptyIncident = {
   title: '',
