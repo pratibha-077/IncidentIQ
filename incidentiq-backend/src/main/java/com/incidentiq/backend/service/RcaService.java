@@ -13,6 +13,7 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -23,6 +24,8 @@ public class RcaService {
     private final IncidentRepository incidentRepository;
     private final VectorStore vectorStore;
     private final ChatClient chatClient;
+    @Value("${AI_CHAT_PROVIDER:ollama}")
+private String aiChatProvider;
 private String indexedSnapshot = "";
     public RcaService(
             IncidentRepository incidentRepository,
@@ -40,47 +43,56 @@ private String indexedSnapshot = "";
                         "Incident not found with id: " + incidentId));
 List<Incident> allIncidents = incidentRepository.findAll();
 
-String snapshot = allIncidents.stream()
-        .map(this::incidentText)
-        .collect(Collectors.joining("\n---\n"));
+String currentIncidentText = incidentText(currentIncident);
+String relatedCases;
 
-if (!snapshot.equals(indexedSnapshot)) {
-    List<Document> incidentDocuments = allIncidents.stream()
-            .map(this::toDocument)
-            .toList();
+if ("openai".equalsIgnoreCase(aiChatProvider)) {
+    relatedCases = allIncidents.stream()
+            .filter(incident -> !incident.getId().equals(incidentId))
+            .limit(5)
+            .map(this::incidentText)
+            .collect(Collectors.joining("\n\n---\n\n"));
+} else {
+    String snapshot = allIncidents.stream()
+            .map(this::incidentText)
+            .collect(Collectors.joining("\n---\n"));
 
-    List<String> documentIds = incidentDocuments.stream()
-            .map(Document::getId)
-            .toList();
+    if (!snapshot.equals(indexedSnapshot)) {
+        List<Document> incidentDocuments = allIncidents.stream()
+                .map(this::toDocument)
+                .toList();
 
-    if (!documentIds.isEmpty()) {
-        vectorStore.delete(documentIds);
-        vectorStore.add(incidentDocuments);
-    }
+        List<String> documentIds = incidentDocuments.stream()
+                .map(Document::getId)
+                .toList();
 
-    indexedSnapshot = snapshot;
-}
-        String currentIncidentText = incidentText(currentIncident);
-
-        List<Document> similarIncidents = vectorStore.similaritySearch(
-                SearchRequest.builder()
-                        .query(currentIncidentText)
-                        .topK(5)
-                        .build());
-
-        String relatedCases = similarIncidents.stream()
-                .filter(document -> !String.valueOf(
-                        document.getMetadata().get("incidentId"))
-                        .equals(String.valueOf(incidentId)))
-                .map(Document::getText)
-                .collect(Collectors.joining("\n\n---\n\n"));
-
-        if (relatedCases.isBlank()) {
-            relatedCases = "No similar past incidents were found.";
+        if (!documentIds.isEmpty()) {
+            vectorStore.delete(documentIds);
+            vectorStore.add(incidentDocuments);
         }
 
+        indexedSnapshot = snapshot;
+    }
+
+    List<Document> similarIncidents = vectorStore.similaritySearch(
+            SearchRequest.builder()
+                    .query(currentIncidentText)
+                    .topK(5)
+                    .build());
+
+    relatedCases = similarIncidents.stream()
+            .filter(document -> !String.valueOf(
+                    document.getMetadata().get("incidentId"))
+                    .equals(String.valueOf(incidentId)))
+            .map(Document::getText)
+            .collect(Collectors.joining("\n\n---\n\n"));
+}
+
+if (relatedCases.isBlank()) {
+    relatedCases = "No other incident records were found.";
+}
        String prompt = """
-        Analyze this incident using the incident details and similar past cases.
+        Analyze this incident using the incident details and provided incident history.
         Reply in at most 120 words using this format:
         Likely cause:
         Evidence:
@@ -93,7 +105,7 @@ if (!snapshot.equals(indexedSnapshot)) {
         Current incident:
         %s
 
-        Similar past incidents:
+        Incident history:
         %s
         """.formatted(currentIncidentText, relatedCases);
 
