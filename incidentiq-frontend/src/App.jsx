@@ -444,21 +444,6 @@ const latestUpdateIncident = incidents.find(
   </section>
 
 
-  <section className="assistant-preview">
-    <p className="eyebrow">✦ INCIDENTIQ AI</p>
-    <h2>Customer support assistant</h2>
-    <p>Ask about an incident using its saved details and team updates.</p>
-    <button
-      type="button"
-      className="primary-button"
-      onClick={() =>
-        latestUpdateIncident && openClientChat(latestUpdateIncident)
-      }
-      disabled={!latestUpdateIncident}
-    >
-      Open client chat
-    </button>
-  </section>
 </aside>
       </main>
 
